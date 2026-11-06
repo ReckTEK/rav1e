@@ -40,7 +40,7 @@ binaries = [
 ]
 default = ["binaries", "asm", "threading", "signal_support", "git_version"]
 git_version = ["built/git2"]
-asm = ["nasm-rs", "cc"]
+asm = ["cc"]
 threading = ["rayon/threads"]
 signal_support = ["signal-hook"]
 dump_ivf = ["ivf"]
@@ -133,11 +133,6 @@ features = ["png"]
 [build-dependencies]
 cc = { version = "1.0", optional = true, features = ["parallel"] }
 built = { version = "0.8.0", features = [] }
-
-[build-dependencies.nasm-rs]
-version = "0.3"
-optional = true
-features = ["parallel"]
 
 [target.'cfg(unix)'.dependencies]
 signal-hook = { version = "0.3", optional = true }

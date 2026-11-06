@@ -8,8 +8,6 @@
 // PATENTS file, you can obtain it at www.aomedia.org/license/patent.
 
 use arg_enum_proc_macro::ArgEnum;
-use std::env;
-use std::str::FromStr;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, ArgEnum)]
 pub enum CpuFeatureLevel {
@@ -20,6 +18,12 @@ pub enum CpuFeatureLevel {
 impl CpuFeatureLevel {
   #[cfg(test)]
   pub(crate) const fn all() -> &'static [Self] {
+    use CpuFeatureLevel::*;
+    &[RUST, NEON]
+  }
+
+  /// Every level, lowest first.
+  pub(crate) const fn all_levels() -> &'static [Self] {
     use CpuFeatureLevel::*;
     &[RUST, NEON]
   }
@@ -37,14 +41,11 @@ impl CpuFeatureLevel {
 impl Default for CpuFeatureLevel {
   fn default() -> CpuFeatureLevel {
     let detected = CpuFeatureLevel::NEON;
-    let manual: CpuFeatureLevel = match env::var("RAV1E_CPU_TARGET") {
-      Ok(feature) => CpuFeatureLevel::from_str(&feature).unwrap_or(detected),
-      Err(_e) => detected,
-    };
-    if manual > detected {
-      detected
+    let cap = super::level_cap_index();
+    if (detected as usize) > cap {
+      CpuFeatureLevel::all_levels()[cap]
     } else {
-      manual
+      detected
     }
   }
 }

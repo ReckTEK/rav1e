@@ -51,10 +51,6 @@ fn hash_changed(
     }
   }
 
-  if let Some(cmd) = strip_command() {
-    hasher.write(cmd.as_bytes());
-  }
-
   let hash = hasher.finish().to_be_bytes();
 
   let hash_path = Path::new(&out_dir).join("asm.hash");
@@ -66,6 +62,49 @@ fn hash_changed(
   }
 
   Some((hash, hash_path))
+}
+
+/// Assembles each file with the pinned `nasm` that `rb` names in `RECKTEK_NASM`. A build without that variable fails: a `nasm`
+/// found on the machine is never used. No debug information, so the objects carry no paths.
+#[cfg(feature = "asm")]
+fn assemble(out_dir: &str, files: &[&str]) -> Vec<PathBuf> {
+  println!("cargo:rerun-if-env-changed=RECKTEK_NASM");
+  let nasm = env::var_os("RECKTEK_NASM")
+    .filter(|value| !value.is_empty())
+    .unwrap_or_else(|| {
+      panic!(
+        "RECKTEK_NASM is not set: the assembly is built by the pinned nasm of recktek-builds (docs/toolchains.md), whose environment `rb.ps1 tools` sets up; a nasm found on the machine is not used"
+      )
+    });
+  let format = match env::var("CARGO_CFG_TARGET_OS").unwrap().as_str() {
+    "windows" => "win64",
+    "macos" | "ios" => "macho64",
+    _ => "elf64",
+  };
+  let mut objects = Vec::new();
+  for file in files {
+    let stem = Path::new(file).file_stem().unwrap().to_str().unwrap();
+    let object = Path::new(out_dir).join(format!("{stem}.o"));
+    let output = std::process::Command::new(&nasm)
+      .arg("-f")
+      .arg(format)
+      .arg(format!("-I{out_dir}/"))
+      .arg("-Isrc/")
+      .arg("-o")
+      .arg(&object)
+      .arg(file)
+      .output()
+      .unwrap_or_else(|e| panic!("cannot run the pinned nasm {nasm:?}: {e}"));
+    if !output.status.success() {
+      panic!(
+        "nasm failed on {file}:\n{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+      );
+    }
+    objects.push(object);
+  }
+  objects
 }
 
 #[cfg(feature = "asm")]
@@ -134,18 +173,7 @@ fn build_nasm_files() {
   if let Some((hash, hash_path)) =
     hash_changed(asm_files, &out_dir, &dest_path)
   {
-    let obj = nasm_rs::Build::new()
-      .min_version(2, 15, 0)
-      .include(&out_dir)
-      .include("src")
-      .files(asm_files)
-      .compile_objects()
-      .unwrap_or_else(|e| {
-        panic!("NASM build failed. Make sure you have nasm installed or disable the \"asm\" feature.\n\
-                You can get NASM from https://nasm.us or your system's package manager.\n\
-                \n\
-                error: {e}");
-    });
+    let obj = assemble(&out_dir, asm_files);
 
     // cc is better at finding the correct archiver
     let mut cc = cc::Build::new();
@@ -154,15 +182,6 @@ fn build_nasm_files() {
     }
     cc.compile("rav1easm");
 
-    // Strip local symbols from the asm library since they
-    // confuse the debugger.
-    if let Some(strip) = strip_command() {
-      let _ = std::process::Command::new(strip)
-        .arg("-x")
-        .arg(Path::new(&out_dir).join("librav1easm.a"))
-        .status();
-    }
-
     std::fs::write(hash_path, &hash[..]).unwrap();
   } else {
     println!("cargo:rustc-link-search={out_dir}");
@@ -170,27 +189,6 @@ fn build_nasm_files() {
   println!("cargo:rustc-link-lib=static=rav1easm");
   rerun_dir("src/x86");
   rerun_dir("src/ext/x86");
-}
-
-fn strip_command() -> Option<String> {
-  let target = env::var("TARGET").expect("TARGET");
-  // follows Cargo's naming convention for the linker setting
-  let normalized_target = target.replace('-', "_").to_uppercase();
-  let explicit_strip =
-    env::var(format!("CARGO_TARGET_{normalized_target}_STRIP"))
-      .ok()
-      .or_else(|| env::var("STRIP").ok());
-  if explicit_strip.is_some() {
-    return explicit_strip;
-  }
-
-  // strip command is target-specific, e.g. macOS's strip breaks MUSL's archives
-  let host = env::var("HOST").expect("HOST");
-  if host != target {
-    return None;
-  }
-
-  Some("strip".into())
 }
 
 #[cfg(feature = "asm")]

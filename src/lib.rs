@@ -149,7 +149,9 @@ pub mod config {
     Config, EncoderConfig, InvalidConfig, PredictionModesSetting,
     RateControlConfig, RateControlError, RateControlSummary, SpeedSettings,
   };
-  pub use crate::cpu_features::CpuFeatureLevel;
+  pub use crate::cpu_features::{
+    clear_cpu_level_cap, set_cpu_level_cap, CpuFeatureLevel,
+  };
 }
 
 /// Version information
