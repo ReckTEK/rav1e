@@ -546,9 +546,9 @@ impl QuantizerParameters {
     let quantizer_u = bexp64(log_q_u + scale);
     let quantizer_v = bexp64(log_q_v + scale);
     let lambda = (::std::f64::consts::LN_2 / 6.0)
-      * (((log_target_q + log_isqrt_mean_scale) as f64)
-        * Q57_SQUARE_EXP_SCALE)
-        .exp();
+      * libm::exp(
+        ((log_target_q + log_isqrt_mean_scale) as f64) * Q57_SQUARE_EXP_SCALE,
+      );
 
     let scale = |q| bexp64((log_target_q - q) * 2 + q57(16)) as f64 / 65536.;
     let dist_scale = [scale(log_q_y), scale(log_q_u), scale(log_q_v)];

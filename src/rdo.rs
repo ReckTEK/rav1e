@@ -549,7 +549,7 @@ pub fn distortion_scale_for(
 
   let strength = 1.0; // empirical, see comment above
   let frac = (intra_cost + propagate_cost) / intra_cost;
-  frac.powf(strength / 3.0).into()
+  libm::pow(frac, strength / 3.0).into()
 }
 
 /// Fixed point arithmetic version of distortion scale
